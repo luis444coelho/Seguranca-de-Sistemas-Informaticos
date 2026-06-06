@@ -1,0 +1,54 @@
+@startuml
+title Mensagens de grupo e distribuicao de group key
+
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+participant "Alice\n(admin)" as Alice
+participant Servidor
+participant "Bob\n(membro)" as Bob
+participant "Carol\n(membro)" as Carol
+
+== Criacao ==
+
+Alice -> Servidor : /gcriar(nome)
+Servidor -> Servidor : cria metadata\ngroup_id, admin, membros=[Alice], epoch=1
+Servidor --> Alice : group_id, nome, admin
+Alice -> Alice : gera group_key\n32 bytes aleatorios
+Alice -> Alice : guarda group_key local\nAES-GCM + Scrypt, epoch=1
+
+== Adicao de membro ==
+
+Alice -> Servidor : /ginfo(group_id)\nobtem membros e epoch
+Alice -> Alice : carrega group_key local\ne confirma epoch
+Alice -> Servidor : pede chaves/certificado de Bob
+Servidor --> Alice : sign_pub, dh_pub,\ncertificado, ca_pub, CRL
+Alice -> Alice : valida certificado de Bob
+Alice -> Alice : cifra group_key para Bob\ncom envelope E2EE group_key
+Alice -> Servidor : /gadicionar(group_id, Bob,\nkey_envelope)
+Servidor -> Servidor : valida admin e sender/receiver\ndo key_envelope
+Servidor -> Servidor : adiciona Bob aos membros
+Servidor -> Bob : notifica grupo_adicionado\nou guarda mailbox
+Servidor -> Bob : guarda key_envelope na mailbox\ne tenta push
+Bob -> Bob : decifra e guarda group_key\ncom key_epoch
+
+== Mensagem de grupo ==
+
+Alice -> Alice : msg_key = HKDF(group_key,\ngrupo_id, epoch, sender, msg_id)
+Alice -> Alice : AES-GCM(texto)\n+ Ed25519(msg_sem_sig)
+Alice -> Servidor : enviar_grupo(grupo_id,\nmsg_cifrada)
+Servidor -> Servidor : valida membership,\ngrupo_id, sender e epoch
+Servidor -> Bob : guarda mailbox e tenta push
+Servidor -> Carol : guarda mailbox e tenta push
+Bob -> Bob : verifica assinatura,\nepoch e decifra
+Carol -> Carol : verifica assinatura,\nepoch e decifra
+Bob -> Servidor : ack_entrega(msg_id)
+Carol -> Servidor : ack_entrega(msg_id)
+
+note over Servidor
+  O servidor guarda metadata,
+  membership e epoch, mas nunca
+  recebe a group_key em claro.
+end note
+
+@enduml

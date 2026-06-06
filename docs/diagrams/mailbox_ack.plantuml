@@ -1,0 +1,39 @@
+@startuml
+title Mailbox offline com ACK apos processamento
+
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+participant "Alice" as Alice
+participant Servidor
+database "Mailbox" as Mailbox
+participant "Bob" as Bob
+
+Alice -> Servidor : enviar envelope E2EE para Bob
+Servidor -> Mailbox : guarda sempre payload\n+ msg_id + timestamp
+
+alt Bob online
+  Servidor -> Bob : push payload\nENTREGAR + msg_id
+  Servidor --> Alice : OK entregue=true,\nmsg_id
+else Bob offline
+  Servidor --> Alice : OK entregue=false,\nmsg_id
+end
+
+Bob -> Servidor : /inbox
+Servidor -> Mailbox : lista mensagens pendentes
+Mailbox --> Servidor : envelopes opacos
+Servidor --> Bob : envelopes + msg_id
+
+Bob -> Bob : valida assinatura,\nanti-replay e decifra
+Bob -> Bob : grava historico local cifrado
+Bob -> Servidor : ack_entrega(msg_id)
+Servidor -> Mailbox : remove mensagem
+
+note over Bob,Servidor
+  A remocao so acontece depois
+  de processamento local bem-sucedido;
+  se o push falhar antes do ACK,
+  a mensagem continua na mailbox.
+end note
+
+@enduml

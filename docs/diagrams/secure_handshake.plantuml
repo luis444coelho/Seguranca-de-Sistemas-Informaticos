@@ -1,0 +1,29 @@
+@startuml
+title Handshake do canal seguro cliente-servidor
+
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+participant Cliente
+participant Servidor
+participant "CA / CRL" as CA
+
+Cliente -> Cliente : gera par X25519 efemero\n(cli_eph_priv, cli_eph_pub)
+Cliente -> Servidor : CLIENT_HELLO\nversao, cli_eph_pub
+Servidor -> Servidor : gera par X25519 efemero\n(srv_eph_priv, srv_eph_pub)
+Servidor -> Servidor : carrega/cria chave Ed25519\nserver_sign_priv
+Servidor -> Servidor : assina parametros efemeros\nEd25519(server_sign_priv,\ncli_eph_pub, srv_eph_pub)
+Servidor -> CA : emite certificado do servidor\n+ obtem ca_pub e CRL
+Servidor --> Cliente : SERVER_HELLO\nsrv_eph_pub, sig,\nserver_cert, ca_pub, CRL
+
+Cliente -> Cliente : fixa ca_pub por TOFU\nou rejeita se mudou
+Cliente -> Cliente : verifica server_cert\nassinatura, validade e CRL
+Cliente -> Cliente : verifica sig Ed25519\ncom sign_pub do certificado
+
+Cliente -> Cliente : ECDH + HKDF\nsession_key + chaves direcionais
+Servidor -> Servidor : ECDH + HKDF\nsession_key + chaves direcionais
+
+Cliente <-> Servidor : sc_wrapped\nAES-256-GCM + seq no AAD
+
+@enduml

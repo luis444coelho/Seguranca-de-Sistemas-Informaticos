@@ -1,0 +1,33 @@
+@startuml
+title Registo de utilizador e criacao do keystore
+
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+participant Cliente
+participant Servidor
+participant "Auth" as Auth
+participant "CA" as CA
+database "Repositorio" as Repo
+
+Cliente -> Cliente : gera Ed25519\nsign_priv / sign_pub
+Cliente -> Cliente : gera X25519\ndh_priv / dh_pub
+Cliente -> Servidor : REGISTAR\nuser_id, password,\nsign_pub, dh_pub\n(dentro do canal seguro)
+Servidor -> Auth : valida user_id e password
+Auth -> Repo : verifica duplicado
+Auth -> Repo : guarda Scrypt(password)\n+ chaves publicas
+Auth -> CA : pede certificado\nsubject=user_id
+CA --> Auth : certificado assinado\nsign_pub, dh_pub, validade
+Auth -> Repo : guarda certificado
+Servidor --> Cliente : OK\ncertificado, ca_pub, CRL
+Cliente -> Cliente : valida certificado\nassinatura, validade e CRL
+Cliente -> Cliente : grava keystore local\nAES-GCM + Scrypt(password)
+Cliente -> Cliente : guarda certificado local\n<user>.cert.json
+
+note right of Cliente
+  O keystore so e gravado
+  depois de o certificado ser
+  validado com sucesso.
+end note
+
+@enduml
